@@ -18,6 +18,7 @@ Daily local store price-drop & clearance tracker around postal code `N2G 3G1` (K
 python -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe -m patchright install chromium
 
 # Best Buy Kitchener (full catalog sweep, in-stock only)
 .\.venv\Scripts\python.exe run_tracker.py --retailer bestbuy --all --min-discount 20 --in-stock-only --skip-details
@@ -25,8 +26,8 @@ python -m venv .venv
 # Home Depot Kitchener (tools & building categories, in-stock only)
 .\.venv\Scripts\python.exe run_tracker.py --retailer homedepot --all --min-discount 10 --in-stock-only
 
-# RONA+ Kitchener (local store search via Chromium)
+# RONA+ Kitchener (stealth Chromium; opens Chrome on Windows to pass bot checks)
 .\.venv\Scripts\python.exe run_tracker.py --retailer rona --queries "dewalt,milwaukee" --min-discount 20 --in-stock-only
 ```
 
-Retailer fetches run through Playwright Chromium (no `curl_cffi`). RONA pages are HTML catalog searches scoped with `storeIdentifier` for the selected local store. Cloudflare sometimes blocks datacenter IPs; a normal home/residential network usually works better.
+Retailer fetches run through Playwright Chromium. RONA uses Scrapling stealth Chromium (`real_chrome` + Cloudflare Turnstile solve) against catalog HTML scoped with `storeIdentifier`. RONA also uses DataDome, so Windows defaults to a visible Chrome window (`--headed` / `--headless` to override). Install Google Chrome; leave the window open until the scan finishes. First load can take 1–2 minutes.

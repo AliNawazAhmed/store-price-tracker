@@ -6,9 +6,9 @@ import re
 from typing import Any
 from urllib.parse import quote_plus
 
-from tracker.http import PlaywrightSession
 from tracker.models import ProductOffer, Store
 from tracker.retailers.base import RetailerAdapter
+from tracker.stealth_html import StealthHtmlSession
 
 # Verified RONA stores within ~30 miles of N2G 3G1 (Kitchener, ON)
 N2G3G1_RONA_STORES: list[Store] = [
@@ -109,10 +109,17 @@ class RonaCAAdapter(RetailerAdapter):
     ONLINE_STORE_ID = "10151"
     CATALOG_ID = "10051"
 
-    def __init__(self, timeout_s: int = 45) -> None:
+    def __init__(self, timeout_s: int = 90, headless: bool | None = None) -> None:
+        import sys
+
+        # DataDome is much happier with a visible Chrome window on Windows.
+        if headless is None:
+            headless = sys.platform != "win32"
         self.timeout_s = timeout_s
-        self.session = PlaywrightSession(timeout_s=timeout_s)
+        self.headless = headless
+        self.session = StealthHtmlSession(timeout_s=timeout_s, headless=headless)
         self._warned_block = False
+        self._warmed = False
 
     def close(self) -> None:
         self.session.close()
@@ -120,22 +127,37 @@ class RonaCAAdapter(RetailerAdapter):
     def get_nearby_stores(self, postal_code: str, radius_miles: float = 30.0) -> list[Store]:
         return [s for s in N2G3G1_RONA_STORES if s.distance_miles <= radius_miles]
 
+    def _ensure_warm(self) -> None:
+        if self._warmed:
+            return
+        mode = "headless" if self.headless else "headed Chrome window"
+        print(
+            f"Opening RONA ({mode}; solving Cloudflare/DataDome if needed — "
+            "first load can take ~1–2 min)..."
+        )
+        self.session.warm(f"{self.BASE_URL}/en")
+        self._warmed = True
+
     def _search_store(
         self, query: str, store_code: str, page: int = 1
     ) -> list[dict[str, Any]]:
+        self._ensure_warm()
         url = (
             f"{self.BASE_URL}/webapp/wcs/stores/servlet/RonaAjaxCatalogSearchView"
             f"?catalogId={self.CATALOG_ID}&keywords={quote_plus(query)}"
             f"&searchKey=RonaEN&page={page}&storeId={self.ONLINE_STORE_ID}"
             f"&langId=-1&content=Products&storeIdentifier={quote_plus(store_code)}"
         )
-        resp = self.session.get_html(url, timeout=self.timeout_s, referer=f"{self.BASE_URL}/en")
+        resp = self.session.get_html(url, referer=f"{self.BASE_URL}/en")
         if resp.status_code != 200:
             if resp.status_code in (0, 403) and not self._warned_block:
                 self._warned_block = True
                 print(
                     f"Note: RONA search blocked/unavailable (HTTP {resp.status_code}). "
-                    "Cloudflare often blocks datacenter IPs; try again from a home network."
+                    "Install Google Chrome, then: pip install -r requirements.txt && "
+                    "python -m patchright install chromium. "
+                    "On Windows the scanner opens a real Chrome window by default; "
+                    "don't close it until the run finishes."
                 )
             return []
         return parse_rona_search_html(resp.text)

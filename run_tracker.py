@@ -98,12 +98,23 @@ def main() -> None:
     parser.add_argument("--in-stock-only", action="store_true", help="Show only items in stock at target store")
     parser.add_argument("--skip-details", action="store_true", help="Skip per-SKU model/UPC enrichment (BestBuy)")
     parser.add_argument("--limit", type=int, default=20, help="Max items to print (default: 20)")
+    parser.add_argument(
+        "--headed",
+        action="store_true",
+        help="Show the browser window (RONA: helps pass Cloudflare/DataDome)",
+    )
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        help="Force headless browser (RONA defaults to headed on Windows)",
+    )
     args = parser.parse_args()
 
     if args.retailer == "homedepot":
         adapter = HomeDepotCAAdapter()
     elif args.retailer == "rona":
-        adapter = RonaCAAdapter()
+        headless = True if args.headless else (False if args.headed else None)
+        adapter = RonaCAAdapter(headless=headless)
     else:
         adapter = BestBuyCAAdapter()
     nearby = adapter.get_nearby_stores(args.postal, args.radius)
