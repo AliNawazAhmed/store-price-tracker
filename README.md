@@ -16,6 +16,7 @@ Daily local store price-drop & clearance tracker around postal code `N2G 3G1` (K
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m playwright install chromium
 
 # Best Buy Kitchener (full catalog sweep, in-stock only)
 .\.venv\Scripts\python.exe run_tracker.py --retailer bestbuy --all --min-discount 20 --in-stock-only --skip-details
@@ -23,3 +24,5 @@ python -m venv .venv
 # Home Depot Kitchener (tools & building categories, in-stock only)
 .\.venv\Scripts\python.exe run_tracker.py --retailer homedepot --all --min-discount 10 --in-stock-only
 ```
+
+Retailer API calls run through Playwright Chromium (no `curl_cffi`).

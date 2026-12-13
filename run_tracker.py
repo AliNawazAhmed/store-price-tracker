@@ -140,6 +140,7 @@ def main() -> None:
             f"data/{args.retailer}_drops.csv + data/{args.retailer}_drops.json"
         )
     finally:
+        adapter.close()
         db.close()
 
 
