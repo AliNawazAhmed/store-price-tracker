@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from tracker.http import HttpResponse
@@ -10,11 +11,18 @@ from tracker.http import HttpResponse
 class StealthHtmlSession:
     """Persistent Scrapling StealthySession (Patchright Chromium + Turnstile solver)."""
 
-    def __init__(self, timeout_s: int = 90, headless: bool = True) -> None:
+    def __init__(
+        self,
+        timeout_s: int = 90,
+        headless: bool = True,
+        min_interval_s: float = 2.5,
+    ) -> None:
         self.timeout_ms = timeout_s * 1000
         self.headless = headless
+        self.min_interval_s = min_interval_s
         self._session: Any = None
         self._warmed = False
+        self._last_fetch_at = 0.0
 
     def _ensure_started(self) -> Any:
         if self._session is not None:
@@ -37,10 +45,17 @@ class StealthHtmlSession:
         self._session.__enter__()
         return self._session
 
+    def _throttle(self) -> None:
+        elapsed = time.monotonic() - self._last_fetch_at
+        if self._last_fetch_at and elapsed < self.min_interval_s:
+            time.sleep(self.min_interval_s - elapsed)
+
     def warm(self, url: str) -> HttpResponse:
         """Hit a soft landing page once so Cloudflare cookies are established."""
         session = self._ensure_started()
+        self._throttle()
         page = session.fetch(url, solve_cloudflare=True, wait=1500)
+        self._last_fetch_at = time.monotonic()
         self._warmed = True
         html = _response_html(page)
         return HttpResponse(status_code=int(page.status), text=html, url=getattr(page, "url", url))
@@ -48,29 +63,29 @@ class StealthHtmlSession:
     def get_html(self, url: str, referer: str | None = None) -> HttpResponse:
         session = self._ensure_started()
         if not self._warmed and referer:
-            warm = self.warm(referer)
-            if warm.status_code not in (200, 301, 302):
-                # Still try the target URL; warm failure is not always fatal.
-                pass
+            self.warm(referer)
 
         target_html = {"value": ""}
 
         def _after_nav(page: Any) -> Any:
             try:
-                page.wait_for_selector("div.product-tile, .product-tile__title", timeout=45000)
+                page.wait_for_selector("div.product-tile", timeout=20000)
             except Exception:
-                page.wait_for_timeout(3000)
+                page.wait_for_timeout(1500)
             target_html["value"] = page.content()
             return page
 
+        self._throttle()
         fetch_kwargs: dict[str, Any] = {
             "solve_cloudflare": True,
             "page_action": _after_nav,
-            "wait": 1000,
+            "wait": 800,
         }
         if referer:
             fetch_kwargs["extra_headers"] = {"Referer": referer}
         page = session.fetch(url, **fetch_kwargs)
+        self._last_fetch_at = time.monotonic()
+
         html = target_html["value"] or _response_html(page)
         status = int(page.status)
         title = ""
@@ -78,11 +93,12 @@ class StealthHtmlSession:
             title = (page.css("title::text").get() or "").lower()
         except Exception:
             title = ""
-        if status != 200 or "just a moment" in title or "product-tile" not in html:
-            # Prefer content-based success if tiles rendered despite odd status.
-            if "product-tile" in html:
-                return HttpResponse(status_code=200, text=html, url=url)
-            return HttpResponse(status_code=403 if status == 200 else status, text=html, url=url)
+
+        # Real bot challenges.
+        if status in (0, 403) or "just a moment" in title or "cf-chl" in html[:4000]:
+            return HttpResponse(status_code=403 if status == 200 else (status or 403), text=html, url=url)
+
+        # Exact-SKU searches often 200-redirect to a product page (no tiles). That is not a block.
         return HttpResponse(status_code=status, text=html, url=url)
 
     def close(self) -> None:
