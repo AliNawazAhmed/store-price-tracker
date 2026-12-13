@@ -5,6 +5,7 @@ Daily local store price-drop & clearance tracker around postal code `N2G 3G1` (K
 ## Supported Retailers
 - **Best Buy Canada** (`--retailer bestbuy`, default store `#935` Kitchener Fairway)
 - **Home Depot Canada** (`--retailer homedepot`, default store `#7017` Kitchener Gateway Park)
+- **RONA Canada** (`--retailer rona`, default store `#83710` RONA+ Kitchener)
 
 ## 4-Layer Verification
 1. **Other stores (same chain):** Live stock across nearby Kitchener/Waterloo/Cambridge/Guelph stores.
@@ -23,6 +24,9 @@ python -m venv .venv
 
 # Home Depot Kitchener (tools & building categories, in-stock only)
 .\.venv\Scripts\python.exe run_tracker.py --retailer homedepot --all --min-discount 10 --in-stock-only
+
+# RONA+ Kitchener (local store search via Chromium)
+.\.venv\Scripts\python.exe run_tracker.py --retailer rona --queries "dewalt,milwaukee" --min-discount 20 --in-stock-only
 ```
 
-Retailer API calls run through Playwright Chromium (no `curl_cffi`).
+Retailer fetches run through Playwright Chromium (no `curl_cffi`). RONA pages are HTML catalog searches scoped with `storeIdentifier` for the selected local store. Cloudflare sometimes blocks datacenter IPs; a normal home/residential network usually works better.

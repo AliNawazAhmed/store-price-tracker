@@ -23,10 +23,12 @@ class HttpResponse:
         *,
         status_code: int | None = None,
         payload: Any = None,
+        text: str | None = None,
         url: str = "",
     ) -> None:
         self._response = response
         self._payload = payload
+        self._text = text
         self._url = url or (response.url if response is not None else "")
         self.status_code = status_code if status_code is not None else (response.status if response else 0)
 
@@ -40,6 +42,14 @@ class HttpResponse:
         if self._response is None:
             return {}
         return self._response.json()
+
+    @property
+    def text(self) -> str:
+        if self._text is not None:
+            return self._text
+        if self._response is None:
+            return ""
+        return self._response.text()
 
 
 class PlaywrightSession:
@@ -66,7 +76,7 @@ class PlaywrightSession:
             ),
             locale="en-CA",
             extra_http_headers={
-                "Accept": "application/json, text/plain, */*",
+                "Accept": "application/json, text/html, text/plain, */*",
                 "Accept-Language": "en-CA,en;q=0.9",
             },
         )
@@ -82,6 +92,29 @@ class PlaywrightSession:
         except PlaywrightError:
             # Chromium can fail hard on some retailer edges (timeouts / HTTP2 errors).
             return HttpResponse(status_code=0, payload={}, url=url)
+
+    def get_html(self, url: str, timeout: int | None = None, referer: str | None = None) -> HttpResponse:
+        """Load a page in Chromium and return HTML (needed for Cloudflare-fronted sites)."""
+        context = self._ensure_started()
+        timeout_ms = (timeout * 1000) if timeout is not None else self.timeout_ms
+        page = context.new_page()
+        try:
+            kwargs: dict[str, Any] = {"wait_until": "domcontentloaded", "timeout": timeout_ms}
+            if referer:
+                kwargs["referer"] = referer
+            response = page.goto(url, **kwargs)
+            # Give managed challenges / late tiles a short window.
+            page.wait_for_timeout(min(5000, timeout_ms))
+            status = response.status if response is not None else 0
+            title = (page.title() or "").lower()
+            html = page.content()
+            if "just a moment" in title or "cf-chl" in html[:4000]:
+                return HttpResponse(status_code=403, text=html, url=page.url)
+            return HttpResponse(status_code=status, text=html, url=page.url)
+        except PlaywrightError:
+            return HttpResponse(status_code=0, text="", url=url)
+        finally:
+            page.close()
 
     def close(self) -> None:
         if self._context is not None:

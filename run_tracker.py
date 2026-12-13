@@ -14,6 +14,7 @@ from tracker.db import TrackerDB
 from tracker.models import DropVerification
 from tracker.retailers.bestbuy_ca import BestBuyCAAdapter
 from tracker.retailers.homedepot_ca import HomeDepotCAAdapter
+from tracker.retailers.rona_ca import RonaCAAdapter
 
 
 def export_results(results: list[DropVerification], out_dir: Path, prefix: str = "latest") -> None:
@@ -78,7 +79,12 @@ def print_report(results: list[DropVerification], store_name: str, limit: int) -
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Track daily store price drops near N2G 3G1.")
-    parser.add_argument("--retailer", choices=["bestbuy", "homedepot"], default="bestbuy", help="Retailer to scan")
+    parser.add_argument(
+        "--retailer",
+        choices=["bestbuy", "homedepot", "rona"],
+        default="bestbuy",
+        help="Retailer to scan",
+    )
     parser.add_argument("--postal", default="N2G3G1", help="Canadian postal code (default: N2G3G1)")
     parser.add_argument("--radius", type=float, default=30.0, help="Search radius in miles (default: 30)")
     parser.add_argument("--store", default="", help="Target store ID (default: nearest Kitchener store)")
@@ -94,7 +100,12 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=20, help="Max items to print (default: 20)")
     args = parser.parse_args()
 
-    adapter = HomeDepotCAAdapter() if args.retailer == "homedepot" else BestBuyCAAdapter()
+    if args.retailer == "homedepot":
+        adapter = HomeDepotCAAdapter()
+    elif args.retailer == "rona":
+        adapter = RonaCAAdapter()
+    else:
+        adapter = BestBuyCAAdapter()
     nearby = adapter.get_nearby_stores(args.postal, args.radius)
     default_store_id = args.store or nearby[0].store_id
     target_store = next((s for s in nearby if s.store_id == default_store_id), nearby[0])
@@ -111,7 +122,7 @@ def main() -> None:
             f"Scanning {target_store.name} (#{target_store.store_id}, {target_store.distance_miles} mi from {args.postal}) "
             f"across {scope} (min {args.min_discount:.0f}% off)..."
         )
-        if args.retailer == "homedepot":
+        if args.retailer in ("homedepot", "rona"):
             offers, availability = adapter.scan_price_drops(
                 queries=queries,
                 target_store=target_store,
