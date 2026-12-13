@@ -4,8 +4,7 @@ import re
 from typing import Any
 from urllib.parse import quote_plus
 
-from curl_cffi import requests
-
+from tracker.http import PlaywrightSession
 from tracker.models import ProductOffer, Store
 from tracker.retailers.base import RetailerAdapter
 
@@ -28,7 +27,10 @@ class BestBuyCAAdapter(RetailerAdapter):
 
     def __init__(self, timeout_s: int = 15) -> None:
         self.timeout_s = timeout_s
-        self.session = requests.Session(impersonate="chrome")
+        self.session = PlaywrightSession(timeout_s=timeout_s)
+
+    def close(self) -> None:
+        self.session.close()
 
     def get_nearby_stores(self, postal_code: str, radius_miles: float = 30.0) -> list[Store]:
         # Currently seeded with verified N2G 3G1 stores within 30 miles.
@@ -39,14 +41,14 @@ class BestBuyCAAdapter(RetailerAdapter):
             f"{self.BASE_URL}/api/v2/json/search"
             f"?query={quote_plus(query)}&pageSize={page_size}"
         )
-        resp = self.session.get(url, timeout=self.timeout_s)
+        resp = self.session.get(url, timeout=self.timeout_s, referer=f"{self.BASE_URL}/")
         resp.raise_for_status()
         data = resp.json()
         return data.get("products", []) or []
 
     def _get_department_ids(self) -> list[str]:
         url = f"{self.BASE_URL}/api/v2/json/category/departments"
-        resp = self.session.get(url, timeout=self.timeout_s)
+        resp = self.session.get(url, timeout=self.timeout_s, referer=f"{self.BASE_URL}/")
         resp.raise_for_status()
         subs = resp.json().get("subCategories", []) or []
         return [str(c["id"]) for c in subs if c.get("id")]
@@ -65,7 +67,7 @@ class BestBuyCAAdapter(RetailerAdapter):
                 f"{self.BASE_URL}/api/v2/json/search"
                 f"?categoryid={quote_plus(category_id)}&path={path}&pageSize=100&page={page}"
             )
-            resp = self.session.get(url, timeout=self.timeout_s)
+            resp = self.session.get(url, timeout=self.timeout_s, referer=f"{self.BASE_URL}/")
             if resp.status_code != 200:
                 break
             data = resp.json()
@@ -99,7 +101,7 @@ class BestBuyCAAdapter(RetailerAdapter):
                 f"&accept-language=en-CA&postalCode={clean_postal}"
                 f"&locations={locs_param}&skus={skus_param}"
             )
-            resp = self.session.get(url, timeout=self.timeout_s)
+            resp = self.session.get(url, timeout=self.timeout_s, referer=f"{self.BASE_URL}/")
             if resp.status_code != 200:
                 continue
             for item in resp.json().get("availabilities", []):
@@ -115,7 +117,7 @@ class BestBuyCAAdapter(RetailerAdapter):
 
     def _fetch_product_detail(self, sku: str) -> dict[str, Any]:
         url = f"{self.BASE_URL}/api/v2/json/product/{sku}"
-        resp = self.session.get(url, timeout=self.timeout_s)
+        resp = self.session.get(url, timeout=self.timeout_s, referer=f"{self.BASE_URL}/")
         if resp.status_code != 200:
             return {}
         return resp.json()

@@ -5,6 +5,7 @@ Daily local store price-drop & clearance tracker around postal code `N2G 3G1` (K
 ## Supported Retailers
 - **Best Buy Canada** (`--retailer bestbuy`, default store `#935` Kitchener Fairway)
 - **Home Depot Canada** (`--retailer homedepot`, default store `#7017` Kitchener Gateway Park)
+- **RONA Canada** (`--retailer rona`, default store `#83710` RONA+ Kitchener)
 
 ## 4-Layer Verification
 1. **Other stores (same chain):** Live stock across nearby Kitchener/Waterloo/Cambridge/Guelph stores.
@@ -16,10 +17,17 @@ Daily local store price-drop & clearance tracker around postal code `N2G 3G1` (K
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe -m patchright install chromium
 
 # Best Buy Kitchener (full catalog sweep, in-stock only)
 .\.venv\Scripts\python.exe run_tracker.py --retailer bestbuy --all --min-discount 20 --in-stock-only --skip-details
 
 # Home Depot Kitchener (tools & building categories, in-stock only)
 .\.venv\Scripts\python.exe run_tracker.py --retailer homedepot --all --min-discount 10 --in-stock-only
+
+# RONA+ Kitchener (stealth Chromium; opens Chrome on Windows to pass bot checks)
+.\.venv\Scripts\python.exe run_tracker.py --retailer rona --queries "dewalt,milwaukee" --min-discount 20 --in-stock-only
 ```
+
+Retailer fetches run through Playwright Chromium. RONA uses Scrapling stealth Chromium (`real_chrome` + Cloudflare Turnstile solve) against catalog HTML scoped with `storeIdentifier`. RONA also uses DataDome, so Windows defaults to a visible Chrome window (`--headed` / `--headless` to override). Install Google Chrome; leave the window open until the scan finishes. First load can take 1–2 minutes.

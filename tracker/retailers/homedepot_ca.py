@@ -3,8 +3,7 @@
 from typing import Any
 from urllib.parse import quote_plus
 
-from curl_cffi import requests
-
+from tracker.http import PlaywrightSession
 from tracker.models import ProductOffer, Store
 from tracker.retailers.base import RetailerAdapter
 
@@ -50,7 +49,10 @@ class HomeDepotCAAdapter(RetailerAdapter):
 
     def __init__(self, timeout_s: int = 15) -> None:
         self.timeout_s = timeout_s
-        self.session = requests.Session(impersonate="chrome")
+        self.session = PlaywrightSession(timeout_s=timeout_s)
+
+    def close(self) -> None:
+        self.session.close()
 
     def get_nearby_stores(self, postal_code: str, radius_miles: float = 30.0) -> list[Store]:
         return [s for s in N2G3G1_HD_STORES if s.distance_miles <= radius_miles]
@@ -64,7 +66,7 @@ class HomeDepotCAAdapter(RetailerAdapter):
                 f"{self.BASE_URL}/api/search/v1/search"
                 f"?q={quote_plus(query)}&pageSize=24&page={page}&store={store_id}"
             )
-            resp = self.session.get(url, timeout=self.timeout_s)
+            resp = self.session.get(url, timeout=self.timeout_s, referer=f"{self.BASE_URL}/")
             if resp.status_code != 200:
                 break
             data = resp.json()
@@ -87,7 +89,7 @@ class HomeDepotCAAdapter(RetailerAdapter):
                 f"{self.BASE_URL}/api/search/v1/search"
                 f"?q={quote_plus(sku)}&pageSize=24&page=1&store={store_id}"
             )
-            resp = self.session.get(url, timeout=self.timeout_s)
+            resp = self.session.get(url, timeout=self.timeout_s, referer=f"{self.BASE_URL}/")
             if resp.status_code != 200:
                 continue
             for p in resp.json().get("products", []) or []:
